@@ -1,0 +1,10 @@
+[project]
+name = "markov-nlp"
+version = "0.1.0"
+description = "Modelo de lenguaje de bigramas (cadenas de Markov): autocompletado y generación de texto"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-ra"
