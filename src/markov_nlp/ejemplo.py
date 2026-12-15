@@ -5,7 +5,16 @@ Usa construir_matriz del Integrante 5. Ver README, sección "Contrato del Integr
 """
 from __future__ import annotations
 
+from markov_nlp import algoritmo
 from markov_nlp.tipos import ModeloBigramas
+
+# Mini-corpus del informe (sección 6).
+CORPUS = [
+    "El gato come pescado.",
+    "El perro come carne.",
+    "El niño mira el gato.",
+    "El gato mira el perro.",
+]
 
 
 def corpus_ejemplo() -> list[str]:
@@ -14,12 +23,12 @@ def corpus_ejemplo() -> list[str]:
     Requisito para el Integrante 7: la palabra "el" debe tener al menos
     3 sucesores distintos (para el Top-3 tras escribir "el").
     """
-    raise NotImplementedError("Integrante 6: corpus_ejemplo")
+    return list(CORPUS)
 
 
 def construir_ejemplo(laplace: bool = True) -> ModeloBigramas:
     """Entrena el modelo con corpus_ejemplo() usando algoritmo.construir_matriz."""
-    raise NotImplementedError("Integrante 6: construir_ejemplo")
+    return algoritmo.construir_matriz(corpus_ejemplo(), laplace=laplace)
 
 
 def tabla_conteos(modelo: ModeloBigramas) -> str:
@@ -30,14 +39,14 @@ def tabla_conteos(modelo: ModeloBigramas) -> str:
     Primera línea: encabezado "| | col1 | col2 | ... |"; segunda: separador;
     luego una línea por contexto. Total de líneas = len(contextos) + 2.
     """
-    raise NotImplementedError("Integrante 6: tabla_conteos")
+    return _tabla(modelo, lambda a, b: str(modelo.conteo_bigramas[a].get(b, 0)))
 
 
 def tabla_matriz(modelo: ModeloBigramas, decimales: int = 3) -> str:
     """Tabla Markdown de la matriz P, mismo formato que tabla_conteos,
     con probabilidades redondeadas a `decimales`.
     """
-    raise NotImplementedError("Integrante 6: tabla_matriz")
+    return _tabla(modelo, lambda a, b: f"{modelo.matriz[a][b]:.{decimales}f}")
 
 
 def grafo_dot(modelo: ModeloBigramas, decimales: int = 2) -> str:
@@ -48,4 +57,27 @@ def grafo_dot(modelo: ModeloBigramas, decimales: int = 2) -> str:
     (No se dibujan los arcos que solo existen por Laplace, para que el grafo
     sea legible.)
     """
-    raise NotImplementedError("Integrante 6: grafo_dot")
+    lineas = ["digraph markov {", "    rankdir=LR;", '    node [shape=circle];']
+    for a in modelo.contextos:
+        for b in modelo.vocabulario:
+            if modelo.conteo_bigramas[a].get(b, 0) > 0:
+                p = modelo.matriz[a][b]
+                lineas.append(f'    "{a}" -> "{b}" [label="{p:.{decimales}f}"];')
+    lineas.append("}")
+    return "\n".join(lineas) + "\n"
+
+
+def _escapar(celda: str) -> str:
+    """Escapa < y > para que <s> y </s> se vean en Markdown/HTML."""
+    return celda.replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _tabla(modelo: ModeloBigramas, celda) -> str:
+    """Tabla Markdown: filas = contextos, columnas = vocabulario."""
+    encabezado = "| a \\ b | " + " | ".join(_escapar(b) for b in modelo.vocabulario) + " |"
+    separador = "|---|" + "---:|" * len(modelo.vocabulario)
+    filas = [
+        f"| {_escapar(a)} | " + " | ".join(celda(a, b) for b in modelo.vocabulario) + " |"
+        for a in modelo.contextos
+    ]
+    return "\n".join([encabezado, separador, *filas])

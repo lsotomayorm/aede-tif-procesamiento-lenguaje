@@ -26,6 +26,7 @@ Si cada integrante toca solo sus archivos y respeta las firmas, los merges salen
 8. [Tests](#8-tests)
 9. [Informe final](#9-informe-final)
 10. [Cómo cambiar el contrato](#10-cómo-cambiar-el-contrato)
+11. [Demo web para la exposición](#11-demo-web-para-la-exposición)
 
 ---
 
@@ -46,7 +47,8 @@ py -m venv .venv
 
 pip install -r requirements-dev.txt
 pytest                                 # todo lo no implementado sale como SKIPPED
-python -m markov_nlp                   # demo para la exposición (cuando esté todo)
+python -m markov_nlp                   # demo en consola con el corpus del informe
+python -m markov_nlp web               # aplicación web de la demo (ver sección 11)
 ```
 
 Si `python -m markov_nlp` no encuentra el paquete, ejecútalo con `PYTHONPATH=src` (Linux/macOS) o con `set PYTHONPATH=src` (Windows) antes.
@@ -315,3 +317,59 @@ Si una firma, una decisión de la sección 4 o un test de contrato tiene que cam
 3. Se mergea a `main` y **todos** hacen `git pull origin main` en su rama.
 
 Nunca se cambia el contrato dentro de la rama de un integrante: es la causa número uno de merges con conflictos.
+
+---
+
+## 11. Demo web para la exposición
+
+### Cómo abrirla (para todo el grupo)
+
+Requisitos: Python 3.10 o superior. No hay que instalar ninguna biblioteca: la app usa solo la biblioteca estándar.
+
+```bash
+# 1. Traer lo último
+git switch main
+git pull origin main
+
+# 2. (Una sola vez) instalar el paquete en modo editable
+pip install -e .
+
+# 3. Abrir la app (se abre sola en el navegador)
+python -m markov_nlp web          # http://127.0.0.1:8000
+python -m markov_nlp web 8080     # si el puerto 8000 está ocupado
+```
+
+Para cerrarla: `Ctrl+C` en la terminal.
+
+Si sale `No module named markov_nlp`, es que el paso 2 no se hizo. Otra opción sin instalar nada es indicarle a Python dónde está el paquete:
+
+- Git Bash / Linux / macOS: `PYTHONPATH=src python -m markov_nlp web`
+- cmd de Windows: `set PYTHONPATH=src` y luego `python -m markov_nlp web`
+- PowerShell: `$env:PYTHONPATH="src"; python -m markov_nlp web`
+
+### Cómo usarla
+
+La página tiene tres paneles. Orden sugerido para la exposición:
+
+1. **Corpus y matriz.** El cuadro de la izquierda trae las 4 oraciones del informe. Se pueden escribir otras (una por línea, con palabras nuevas) y pulsar «Entrenar modelo»; «Corpus del informe» restaura el original. La matriz P aparece como mapa de calor; al pasar el mouse por una celda se ve la fracción (por ejemplo `3/6`). El interruptor **MLE / Laplace (+1)** de arriba a la derecha cambia el suavizado: con Laplace desaparecen los ceros.
+2. **Autocompletado.** Escribir en el cuadro tipo teléfono. Se resalta en la matriz la fila de la última palabra completa y aparecen las 3 sugerencias con su cálculo `C(a,b)/C(a)`. Si se teclea parte de una palabra se filtran por prefijo («el p» → perro). Clic en una sugerencia para completarla. Una palabra que no está en el corpus muestra un error: es el vocabulario cerrado del modelo.
+3. **Generación.** Con los `u` del informe (`0.42, 0.58, 0.35, 0.77, 0.84, 0.83`) y MLE sale «el niño mira el perro», con P = 1/36. Cada paso muestra la ruleta: la fila dividida en tramos y la marca de `u`. «Al azar» genera con una semilla nueva.
+
+### Demo en consola (sin navegador)
+
+```bash
+python -m markov_nlp     # corpus, conteos, matrices, Top-3 tras "el" y generación paso a paso
+```
+
+### API (para quien quiera ver el código)
+
+Archivos: `src/markov_nlp/web.py` (servidor y API) y `src/markov_nlp/static/index.html` (página). La API es JSON y sin estado: cada petición manda el corpus.
+
+| Método y ruta | Cuerpo | Respuesta |
+|---|---|---|
+| `GET /api/ejemplo` | — | `{corpus}` |
+| `POST /api/modelo` | `{corpus, laplace}` | `{vocabulario, contextos, conteo_bigramas, conteo_contexto, matriz, tam_v, tokens}` |
+| `POST /api/predecir` | `{corpus, laplace, palabra, k, prefijo}` | `{contexto, conteo_contexto, sugerencias: [{palabra, probabilidad, conteo}]}` |
+| `POST /api/generar` | `{corpus, laplace, aleatorios \| semilla, max_palabras}` | `{frase, tokens, probabilidad_conjunta, pasos: [{contexto, u, palabra, probabilidad, tramos}]}` |
+
+Una palabra fuera del vocabulario devuelve `400` con `{"error": ...}`. Tests: `tests/demo/test_web.py`.

@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cadenas de Markov · Autocompletado y generación de texto</title>
+<style>
+  :root {
+    --fondo: #fbf1ee; --tarjeta: #fffaf8; --rosa: #f2a7a3; --rosa-osc: #d9645e;
+    --rosa-suave: #fbe0dd; --tinta: #1f1b1b; --gris: #6f6767; --linea: #1f1b1b;
+    --verde: #1f8a5b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fondo); color: var(--tinta);
+         font: 15px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif; }
+  header { border-bottom: 1.5px solid var(--linea); padding: 18px 28px;
+           display: flex; justify-content: space-between; align-items: end; gap: 16px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 28px; letter-spacing: .08em; text-transform: uppercase; font-weight: 800; }
+  header p { margin: 2px 0 0; color: var(--gris); font-size: 13px; letter-spacing: .06em; text-transform: uppercase; }
+  main { display: grid; grid-template-columns: 360px 1fr; gap: 20px; padding: 20px 28px 40px; }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
+  .tarjeta { background: var(--tarjeta); border: 1.5px solid var(--linea); border-radius: 14px; padding: 18px 20px; }
+  .tarjeta + .tarjeta { margin-top: 20px; }
+  h2 { margin: 0 0 12px; font-size: 15px; letter-spacing: .1em; text-transform: uppercase; }
+  h2 small { font-weight: 400; color: var(--gris); letter-spacing: 0; text-transform: none; }
+  textarea, input[type=text], input[type=number] {
+    width: 100%; font: inherit; padding: 9px 11px; border: 1.5px solid var(--linea);
+    border-radius: 10px; background: #fff; color: var(--tinta); }
+  textarea { min-height: 130px; resize: vertical; }
+  button { font: inherit; font-weight: 600; cursor: pointer; border: 1.5px solid var(--linea);
+           background: var(--rosa); color: var(--tinta); padding: 8px 16px; border-radius: 999px; }
+  button:hover { background: var(--rosa-osc); color: #fff; }
+  button.sec { background: #fff; }
+  button.sec:hover { background: var(--rosa-suave); color: var(--tinta); }
+  .fila { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  .switch { display: inline-flex; border: 1.5px solid var(--linea); border-radius: 999px; overflow: hidden; }
+  .switch button { border: 0; border-radius: 0; background: #fff; padding: 6px 14px; }
+  .switch button.on { background: var(--tinta); color: #fff; }
+  .metricas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+  .metrica { border: 1.5px solid var(--linea); border-radius: 10px; padding: 8px; text-align: center; background: #fff; }
+  .metrica b { display: block; font-size: 22px; }
+  .metrica span { font-size: 12px; color: var(--gris); }
+  .error { color: #b3261e; font-weight: 600; min-height: 1.2em; margin-top: 8px; }
+  .nota { color: var(--gris); font-size: 13px; }
+  /* Matriz */
+  .tabla-env { overflow: auto; }
+  table.matriz { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .matriz th, .matriz td { border: 1px solid #e3d3cf; padding: 5px 7px; text-align: center; min-width: 46px; }
+  .matriz th { background: var(--tinta); color: #fff; font-weight: 600; }
+  .matriz td.ctx { background: var(--tinta); color: #fff; font-weight: 600; text-align: left; }
+  .matriz td.cero { color: #c9b9b5; }
+  .matriz tr.activa td:not(.ctx) { outline: 2px solid var(--rosa-osc); outline-offset: -2px; }
+  /* Autocompletado */
+  .telefono { border: 1.5px solid var(--linea); border-radius: 18px; padding: 14px; background: #fff; }
+  .telefono input { font-size: 20px; border-radius: 12px; }
+  .chips { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; min-height: 44px; }
+  .chip { flex: 1 1 0; min-width: 110px; border: 1.5px solid var(--linea); border-radius: 12px; padding: 6px 10px;
+          background: var(--rosa-suave); cursor: pointer; text-align: center; }
+  .chip:hover { background: var(--rosa); }
+  .chip b { display: block; font-size: 17px; }
+  .chip small { color: var(--gris); }
+  .barras { margin-top: 12px; }
+  .barra { display: grid; grid-template-columns: 90px 1fr 170px; gap: 10px; align-items: center; margin: 5px 0; font-size: 14px; }
+  .barra .pista { height: 14px; background: #efe3e0; border-radius: 7px; overflow: hidden; }
+  .barra .lleno { height: 100%; background: var(--verde); border-radius: 7px; transition: width .3s; }
+  /* Generación */
+  .frase { font-size: 24px; font-weight: 700; margin: 14px 0 4px; }
+  .frase span.m { color: var(--gris); font-weight: 400; font-size: 18px; }
+  .paso { display: grid; grid-template-columns: 34px 120px 1fr; gap: 10px; align-items: center; margin: 10px 0; }
+  .paso .n { width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid var(--linea); display: grid; place-items: center; font-weight: 700; background: #fff; }
+  .paso .desc { font-size: 13px; }
+  .ruleta { position: relative; height: 30px; margin-top: 16px; display: flex; border: 1.5px solid var(--linea); border-radius: 8px; background: #fff; }
+  .tramo { height: 100%; border-radius: 6px; border-right: 1px solid #fff; font-size: 12px; display: flex; align-items: center; justify-content: center;
+           overflow: hidden; white-space: nowrap; background: #efe3e0; color: var(--gris); }
+  .tramo.elegido { background: var(--rosa); color: var(--tinta); font-weight: 700; }
+  .marca { position: absolute; top: -2px; bottom: -2px; width: 3px; background: var(--tinta); }
+  .marca::after { content: attr(data-u); position: absolute; top: -18px; left: -14px; font-size: 11px; font-weight: 700;
+                  background: var(--tinta); color: #fff; padding: 0 4px; border-radius: 4px; }
+  code { background: var(--rosa-suave); padding: 1px 5px; border-radius: 5px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Cadenas de Markov para texto</h1>
+    <p>Modelo de bigramas · autocompletado, predicción y generación</p>
+  </div>
+  <div class="switch" id="metodo">
+    <button data-laplace="0" class="on">MLE</button>
+    <button data-laplace="1">Laplace (+1)</button>
+  </div>
+</header>
+
+<main>
+  <section>
+    <div class="tarjeta">
+      <h2>1 · Corpus de entrenamiento</h2>
+      <textarea id="corpus" spellcheck="false"></textarea>
+      <p class="nota">Una oración por línea. Se normaliza a minúsculas y se agregan <code>&lt;s&gt;</code> y <code>&lt;/s&gt;</code>.</p>
+      <div class="fila">
+        <button id="entrenar">Entrenar modelo</button>
+        <button class="sec" id="restaurar">Corpus del informe</button>
+      </div>
+      <div class="metricas">
+        <div class="metrica"><b id="m-v">–</b><span>|V| estados</span></div>
+        <div class="metrica"><b id="m-n">–</b><span>bigramas</span></div>
+        <div class="metrica"><b id="m-z">–</b><span>celdas en 0</span></div>
+      </div>
+      <div class="error" id="err-modelo"></div>
+    </div>
+
+    <div class="tarjeta">
+      <h2>3 · Generación <small>ruleta (transformada inversa)</small></h2>
+      <label class="nota">Números u (separados por coma) o vacío para usar la semilla</label>
+      <input type="text" id="us" value="0.42, 0.58, 0.35, 0.77, 0.84, 0.83">
+      <div class="fila">
+        <label class="nota">Semilla</label>
+        <input type="number" id="semilla" value="7" style="width: 90px">
+        <button id="generar">Generar frase</button>
+        <button class="sec" id="azar">Al azar</button>
+      </div>
+      <div class="error" id="err-gen"></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="tarjeta">
+      <h2>2 · Autocompletado <small>Top-k según la fila de la palabra anterior</small></h2>
+      <div class="telefono">
+        <input type="text" id="texto" placeholder="Escribe aquí… (prueba con «el»)" autocomplete="off">
+        <div class="chips" id="chips"></div>
+      </div>
+      <div class="barras" id="barras"></div>
+      <div class="nota" id="explica"></div>
+      <div class="error" id="err-pred"></div>
+    </div>
+
+    <div class="tarjeta">
+      <h2>Matriz de transición P <small id="titulo-matriz"></small></h2>
+      <div class="tabla-env"><table class="matriz" id="matriz"></table></div>
+    </div>
+
+    <div class="tarjeta" id="tarjeta-gen" hidden>
+      <h2>Traza de la generación</h2>
+      <div class="frase" id="frase"></div>
+      <div class="nota" id="conjunta"></div>
+      <div id="pasos"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+let laplace = false;
+let corpusInforme = [];
+let filaActiva = null;
+
+async function api(ruta, datos) {
+  const r = await fetch(ruta, { method: datos ? "POST" : "GET",
+    headers: { "Content-Type": "application/json" }, body: datos ? JSON.stringify(datos) : undefined });
+  const json = await r.json();
+  if (!r.ok) throw new Error(json.error || "Error del servidor");
+  return json;
+}
+const base = () => ({ corpus: $("corpus").value, laplace });
+const fmt = (p) => p.toFixed(3);
+
+async function entrenar() {
+  $("err-modelo").textContent = "";
+  try {
+    const m = await api("/api/modelo", base());
+    $("m-v").textContent = m.tam_v;
+    $("m-n").textContent = m.tokens;
+    let ceros = 0, total = 0;
+    let html = "<tr><th>a \\ b</th>" + m.vocabulario.map(b => `<th>${esc(b)}</th>`).join("") + "<th>C(a)</th></tr>";
+    for (const a of m.contextos) {
+      html += `<tr data-ctx="${esc(a)}"><td class="ctx">${esc(a)}</td>`;
+      for (const b of m.vocabulario) {
+        const p = m.matriz[a][b], c = (m.conteo_bigramas[a] || {})[b] || 0;
+        total++; if (p === 0) ceros++;
+        const fondo = p > 0 ? `background: rgba(217,100,94,${0.12 + 0.75 * p})` : "";
+        const fr = laplace ? `(${c}+1)/(${m.conteo_contexto[a]}+${m.tam_v})` : `${c}/${m.conteo_contexto[a]}`;
+        html += `<td class="${p === 0 ? "cero" : ""}" style="${fondo}" title="P(${esc(b)} | ${esc(a)}) = ${fr}">${p === 0 ? "0" : fmt(p)}</td>`;
+      }
+      html += `<td>${m.conteo_contexto[a]}</td></tr>`;
+    }
+    $("matriz").innerHTML = html;
+    $("m-z").textContent = `${Math.round(100 * ceros / total)}%`;
+    $("titulo-matriz").textContent = laplace ? "con suavizado de Laplace" : "sin suavizado (MLE)";
+    marcarFila(filaActiva);
+    predecir();
+  } catch (e) { $("err-modelo").textContent = e.message; }
+}
+
+function marcarFila(ctx) {
+  filaActiva = ctx;
+  document.querySelectorAll("#matriz tr").forEach(tr => tr.classList.toggle("activa", tr.dataset.ctx === ctx));
+}
+
+async function predecir() {
+  $("err-pred").textContent = "";
+  const texto = $("texto").value;
+  const partes = texto.split(/\s+/);
+  const prefijo = partes.pop();                       // palabra a medio escribir
+  const completas = partes.filter(Boolean);
+  const palabra = completas.length ? completas[completas.length - 1] : "<s>";
+  try {
+    const r = await api("/api/predecir", { ...base(), palabra, k: 3, prefijo });
+    marcarFila(r.contexto);
+    $("chips").innerHTML = r.sugerencias.map(s =>
+      `<div class="chip" data-p="${esc(s.palabra)}"><b>${esc(s.palabra)}</b><small>${fmt(s.probabilidad)}</small></div>`).join("")
+      || `<span class="nota">Sin sugerencias${r.prefijo ? ` que empiecen con «${esc(r.prefijo)}»` : ""}.</span>`;
+    $("barras").innerHTML = r.sugerencias.map((s, i) =>
+      `<div class="barra"><span>${i + 1}. ${esc(s.palabra)}</span><div class="pista"><div class="lleno" style="width:${100 * s.probabilidad}%"></div></div>
+       <span class="nota">${laplace ? `(${s.conteo}+1)/(${r.conteo_contexto}+${r.tam_v})` : `${s.conteo}/${r.conteo_contexto}`} = ${fmt(s.probabilidad)}</span></div>`).join("");
+    $("explica").innerHTML = `Contexto: <code>${esc(r.contexto)}</code> (C = ${r.conteo_contexto})` +
+      (r.prefijo ? ` · filtro por prefijo <code>${esc(r.prefijo)}</code>` : "");
+  } catch (e) {
+    $("chips").innerHTML = ""; $("barras").innerHTML = ""; $("explica").innerHTML = "";
+    $("err-pred").textContent = e.message;
+  }
+}
+
+function completar(palabra) {
+  const partes = $("texto").value.split(/\s+/);
+  partes.pop();
+  $("texto").value = [...partes.filter(Boolean), palabra].join(" ") + " ";
+  $("texto").focus();
+  predecir();
+}
+
+async function generar(usarSemilla) {
+  $("err-gen").textContent = "";
+  const datos = { ...base(), max_palabras: 15 };
+  const us = $("us").value.trim();
+  if (us && !usarSemilla) datos.aleatorios = us.split(/[\s,;]+/).filter(Boolean).map(Number);
+  else datos.semilla = Number($("semilla").value);
+  try {
+    const g = await api("/api/generar", datos);
+    $("tarjeta-gen").hidden = false;
+    $("frase").innerHTML = `<span class="m">&lt;s&gt;</span> ${esc(g.frase)} ` + (g.termino_en_fin ? `<span class="m">&lt;/s&gt;</span>` : "…");
+    const producto = g.pasos.map(p => fmt(p.probabilidad)).join(" · ");
+    $("conjunta").innerHTML = `P(frase) = ${producto} = <b>${g.probabilidad_conjunta.toPrecision(3)}</b>`;
+    $("pasos").innerHTML = g.pasos.map((p, i) => `
+      <div class="paso"><div class="n">${i + 1}</div>
+        <div class="desc">contexto <code>${esc(p.contexto)}</code><br>u = ${p.u.toFixed(2)} → <b>${esc(p.palabra)}</b></div>
+        <div class="ruleta">${p.tramos.map(t =>
+          `<div class="tramo ${t.palabra === p.palabra ? "elegido" : ""}" style="width:${100 * (t.hasta - t.desde)}%" title="${esc(t.palabra)}: [${t.desde.toFixed(3)}, ${t.hasta.toFixed(3)})">${esc(t.palabra)}</div>`).join("")}
+          <div class="marca" style="left:calc(${100 * p.u}% - 1px)" data-u="u=${p.u.toFixed(2)}"></div>
+        </div></div>`).join("");
+  } catch (e) { $("err-gen").textContent = e.message; }
+}
+
+$("metodo").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  laplace = b.dataset.laplace === "1";
+  document.querySelectorAll("#metodo button").forEach(x => x.classList.toggle("on", x === b));
+  entrenar();
+  if (!$("tarjeta-gen").hidden) generar(false);
+});
+$("entrenar").onclick = entrenar;
+$("restaurar").onclick = () => { $("corpus").value = corpusInforme.join("\n"); entrenar(); };
+$("texto").addEventListener("input", predecir);
+$("chips").addEventListener("click", (e) => { const c = e.target.closest(".chip"); if (c) completar(c.dataset.p); });
+$("generar").onclick = () => generar(false);
+$("azar").onclick = () => { $("semilla").value = Math.floor(Math.random() * 10000); generar(true); };
+
+(async () => {
+  corpusInforme = (await api("/api/ejemplo")).corpus;
+  $("corpus").value = corpusInforme.join("\n");
+  await entrenar();
+})();
+</script>
+</body>
+</html>
