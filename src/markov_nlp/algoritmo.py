@@ -9,7 +9,10 @@ Ver README, sección "Contrato del Integrante 5".
 """
 from __future__ import annotations
 
-from markov_nlp.tipos import FIN, INICIO, ModeloBigramas  # noqa: F401
+import random
+
+from markov_nlp import modelo as m4
+from markov_nlp.tipos import FIN, INICIO, ModeloBigramas
 
 
 def construir_matriz(corpus: list[str], laplace: bool = True) -> ModeloBigramas:
@@ -23,7 +26,53 @@ def construir_matriz(corpus: list[str], laplace: bool = True) -> ModeloBigramas:
     Devuelve un ModeloBigramas que cumple todos los invariantes de tipos.py.
     Lanza ValueError si el corpus no tiene ninguna palabra.
     """
-    raise NotImplementedError("Integrante 5: construir_matriz")
+    # 1. Tokenizar; [INICIO, FIN] significa que la oración quedó vacía.
+    oraciones = [m4.tokenizar(o) for o in corpus]
+    oraciones = [t for t in oraciones if len(t) > 2]
+    if not oraciones:
+        raise ValueError("El corpus no tiene ninguna palabra.")
+
+    # 2. Espacio de estados: V (columnas) y contextos (filas).
+    vocabulario = m4.construir_vocabulario(oraciones)
+    contextos = [INICIO] + vocabulario[:-1]
+
+    # 3. Conteo en una sola pasada: C(a, b) por cada par consecutivo.
+    conteo_bigramas: dict[str, dict[str, int]] = {a: {} for a in contextos}
+    for tokens in oraciones:
+        for a, b in zip(tokens, tokens[1:]):
+            fila = conteo_bigramas[a]
+            fila[b] = fila.get(b, 0) + 1
+    conteo_contexto = {a: sum(conteo_bigramas[a].values()) for a in contextos}
+
+    # 4. Matriz densa P(b | a).
+    tam_v = len(vocabulario)
+    matriz: dict[str, dict[str, float]] = {}
+    for a in contextos:
+        c_a = conteo_contexto[a]
+        fila_c = conteo_bigramas[a]
+        if laplace:
+            matriz[a] = {b: m4.probabilidad_laplace(fila_c.get(b, 0), c_a, tam_v) for b in vocabulario}
+        else:
+            # Todo contexto aparece al menos una vez (le sigue otra palabra o FIN),
+            # así que C(a) > 0 y MLE nunca divide entre cero.
+            matriz[a] = {b: m4.probabilidad_mle(fila_c.get(b, 0), c_a) for b in vocabulario}
+
+    return ModeloBigramas(
+        vocabulario=vocabulario,
+        contextos=contextos,
+        conteo_bigramas=conteo_bigramas,
+        conteo_contexto=conteo_contexto,
+        matriz=matriz,
+        laplace=laplace,
+    )
+
+
+def _contexto(modelo: ModeloBigramas, palabra_actual: str) -> str:
+    """Normaliza la palabra (salvo INICIO) y verifica que sea un contexto (fila)."""
+    contexto = palabra_actual if palabra_actual == INICIO else m4.normalizar(palabra_actual)
+    if contexto not in modelo.matriz:
+        raise ValueError(f"'{palabra_actual}' no es un contexto del modelo (fuera del vocabulario).")
+    return contexto
 
 
 def predecir_siguiente_palabra(modelo: ModeloBigramas, palabra_actual: str, k: int = 3) -> list[tuple[str, float]]:
@@ -37,7 +86,12 @@ def predecir_siguiente_palabra(modelo: ModeloBigramas, palabra_actual: str, k: i
       menos si no hay suficientes candidatos con probabilidad > 0.
     Lanza ValueError si k < 1 o si la palabra no es un contexto del modelo.
     """
-    raise NotImplementedError("Integrante 5: predecir_siguiente_palabra")
+    if k < 1:
+        raise ValueError("k debe ser >= 1.")
+    fila = modelo.matriz[_contexto(modelo, palabra_actual)]
+    candidatos = [(b, p) for b, p in fila.items() if b != FIN and p > 0]
+    candidatos.sort(key=lambda par: (-par[1], par[0]))
+    return candidatos[:k]
 
 
 def muestrear_siguiente_palabra(modelo: ModeloBigramas, palabra_actual: str, u: float) -> str:
@@ -49,7 +103,20 @@ def muestrear_siguiente_palabra(modelo: ModeloBigramas, palabra_actual: str, u: 
     palabra_actual se trata igual que en predecir_siguiente_palabra.
     Lanza ValueError si u no está en [0, 1) o la palabra no es un contexto.
     """
-    raise NotImplementedError("Integrante 5: muestrear_siguiente_palabra")
+    if not 0.0 <= u < 1.0:
+        raise ValueError("u debe estar en [0, 1).")
+    fila = modelo.matriz[_contexto(modelo, palabra_actual)]
+    acumulada = 0.0
+    ultimo = None
+    for b in modelo.vocabulario:
+        p = fila[b]
+        if p <= 0:
+            continue
+        acumulada += p
+        ultimo = b
+        if acumulada > u:
+            return b
+    return ultimo  # solo por error de redondeo (acumulada ≈ 1 <= u)
 
 
 def generar_frase(
@@ -68,4 +135,24 @@ def generar_frase(
     se llegó a FIN.
     Lanza ValueError si `aleatorios` se agota antes de terminar o si max_palabras < 1.
     """
-    raise NotImplementedError("Integrante 5: generar_frase")
+    if max_palabras < 1:
+        raise ValueError("max_palabras debe ser >= 1.")
+    if aleatorios is not None:
+        fuente = iter(aleatorios)
+    else:
+        rng = random.Random(semilla)
+        fuente = iter(rng.random, None)  # iterador infinito
+
+    frase = [INICIO]
+    palabras = 0
+    while palabras < max_palabras:
+        try:
+            u = next(fuente)
+        except StopIteration:
+            raise ValueError("Se acabaron los números aleatorios antes de llegar a FIN.") from None
+        siguiente = muestrear_siguiente_palabra(modelo, frase[-1], u)
+        frase.append(siguiente)
+        if siguiente == FIN:
+            break
+        palabras += 1
+    return frase
