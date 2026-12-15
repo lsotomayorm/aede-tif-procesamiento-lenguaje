@@ -6,7 +6,7 @@ que usan los integrantes 5, 6 y 7. Ver README, sección "Contrato del Integrante
 """
 from __future__ import annotations
 
-from markov_nlp.tipos import FIN, INICIO  # noqa: F401  (se usarán al implementar)
+from markov_nlp.tipos import FIN, INICIO
 
 
 def normalizar(texto: str) -> str:
@@ -21,7 +21,11 @@ def normalizar(texto: str) -> str:
 
     Ejemplo: "¡El Niño, comió 2 panes!"  ->  "el niño comió 2 panes"
     """
-    raise NotImplementedError("Integrante 4: normalizar")
+    minusculas = texto.lower()
+    filtrado = "".join(
+        c for c in minusculas if c.isalpha() or c.isdigit() or c.isspace()
+    )
+    return " ".join(filtrado.split())
 
 
 def tokenizar(oracion: str) -> list[str]:
@@ -30,7 +34,9 @@ def tokenizar(oracion: str) -> list[str]:
     Ejemplo: "El gato duerme."  ->  ["<s>", "el", "gato", "duerme", "</s>"]
     Una oración vacía (o que queda vacía al normalizar) devuelve [INICIO, FIN].
     """
-    raise NotImplementedError("Integrante 4: tokenizar")
+    limpio = normalizar(oracion)
+    palabras = limpio.split() if limpio else []
+    return [INICIO, *palabras, FIN]
 
 
 def construir_vocabulario(oraciones: list[list[str]]) -> list[str]:
@@ -42,7 +48,13 @@ def construir_vocabulario(oraciones: list[list[str]]) -> list[str]:
     Ejemplo: [["<s>", "el", "gato", "</s>"], ["<s>", "el", "can", "</s>"]]
              ->  ["can", "el", "gato", "</s>"]
     """
-    raise NotImplementedError("Integrante 4: construir_vocabulario")
+    palabras_unicas = {
+        token
+        for oracion in oraciones
+        for token in oracion
+        if token not in (INICIO, FIN)
+    }
+    return [*sorted(palabras_unicas), FIN]
 
 
 def probabilidad_mle(conteo_bigrama: int, conteo_contexto: int) -> float:
@@ -50,13 +62,23 @@ def probabilidad_mle(conteo_bigrama: int, conteo_contexto: int) -> float:
 
     Lanza ValueError si conteo_contexto <= 0 o si algún conteo es negativo.
     """
-    raise NotImplementedError("Integrante 4: probabilidad_mle")
+    if conteo_bigrama < 0 or conteo_contexto <= 0:
+        raise ValueError(
+            "conteo_bigrama debe ser >= 0 y conteo_contexto debe ser > 0."
+        )
+    return conteo_bigrama / conteo_contexto
 
 
-def probabilidad_laplace(conteo_bigrama: int, conteo_contexto: int, tam_vocabulario: int) -> float:
+def probabilidad_laplace(
+    conteo_bigrama: int, conteo_contexto: int, tam_vocabulario: int
+) -> float:
     """Suavizado de Laplace: P(wi | wi-1) = (C(wi-1, wi) + 1) / (C(wi-1) + |V|).
 
     Lanza ValueError si tam_vocabulario <= 0 o si algún conteo es negativo.
     Con conteo_contexto = 0 devuelve 1 / |V| (distribución uniforme).
     """
-    raise NotImplementedError("Integrante 4: probabilidad_laplace")
+    if conteo_bigrama < 0 or conteo_contexto < 0 or tam_vocabulario <= 0:
+        raise ValueError(
+            "Los conteos deben ser >= 0 y tam_vocabulario debe ser > 0."
+        )
+    return (conteo_bigrama + 1) / (conteo_contexto + tam_vocabulario)
